@@ -2,17 +2,35 @@ name: Keep Supabase alive
 
 on:
   schedule:
-    - cron: '0 8 * * 1,4'   # lunes y jueves a las 8:00 UTC
-  workflow_dispatch:        # permite lanzarlo a mano desde la pestaña Actions
+    - cron: '0 6 * * *'   # todos los días a las 6:00 UTC
+  workflow_dispatch:      # permite lanzarlo a mano desde la pestaña Actions
+
+permissions:
+  contents: write         # necesario para guardar datos.json en el repo
 
 jobs:
-  ping:
+  export:
     runs-on: ubuntu-latest
     steps:
-      - name: Consulta mínima a Supabase (fut7-db)
+      - uses: actions/checkout@v4
+
+      - name: Exportar datos de Supabase (también mantiene fut7-db activo)
         run: |
-          curl -fsS "https://vwnpmdstzqjdybxvxhvs.supabase.co/rest/v1/jugadores?select=id&limit=1" \
+          curl -fsS "https://vwnpmdstzqjdybxvxhvs.supabase.co/rest/v1/jugadores?select=datos&id=eq.1" \
             -H "apikey: ${{ secrets.SUPABASE_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_KEY }}"
-          echo ""
-          echo "Ping OK: $(date -u)"
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_KEY }}" \
+            -o /tmp/datos.json
+          python3 -m json.tool --indent 2 /tmp/datos.json > datos.json
+          echo "Export OK: $(date -u)"
+
+      - name: Guardar datos.json si ha cambiado
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add datos.json
+          if git diff --cached --quiet; then
+            echo "Sin cambios en los datos"
+          else
+            git commit -m "Exportar datos.json desde Supabase"
+            git push
+          fi
